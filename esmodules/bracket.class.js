@@ -1,3 +1,5 @@
+const { CombatTracker5e } = dnd5e.applications.combat;
+
 export class BracketInitiative
 {
 	static MODULE_NAME = 'bracket-initiative';
@@ -310,12 +312,12 @@ export class BracketInitiative
 		html.querySelector('form').querySelector('fieldset').insertBefore(manualRollContainer, firstFieldSetFormGroup);
 		html.style.height = 'auto';
 	}
-	
+
 	/**
 	 * Create an extra dialog field on the initiative dialog.
 	 * This method is called by the method responsible for inserting
 	 * the new field, depending on which version of dnd5e is being used
-	 * 
+	 *
 	 * @param
 	 * @return	DOMElement
 	 */
@@ -348,8 +350,8 @@ export class BracketInitiative
 	}
 
 	/**
-	 * For the GM, enhance the combat tracker to clearly dilineate
-	 * brackets.
+	 * Enhance the combat tracker to clearly delineate brackets for
+	 * both GM and players.
 	 *
 	 * @param
 	 * @return	void
@@ -357,18 +359,13 @@ export class BracketInitiative
 	static enhanceCombatTracker(html)
 	{
 		const self = BracketInitiative;
+
 		const combatants = game?.combats?.active?.combatants || [];
 		if (!combatants?.contents || combatants?.contents?.length == 0)
 			return; // Nothing to do
 
 		// Get the sorted list of combatant IDs
-		const sortedCombatants = combatants.filter(
-			c => (c.initiative != null)
-		)?.sort(
-			(a, b) => self.combatantSort(a, b)
-		)?.map(c => { const cObj = {'id': c.id, 'initiative': c.initiative, 'bracket': -1}; return cObj }) || [];
-		if (self.debug)
-			self.log(sortedCombatants);
+		const sortedCombatants = self.sortCombatants(combatants);
 		if (!sortedCombatants || sortedCombatants.length == 0)
 			return; // Nothing to do
 
@@ -394,8 +391,6 @@ export class BracketInitiative
 			if (self.isPlayerAlly(combatant))
 				lastWasAlly = true;
 		}
-		if (self.debug)
-			self.log(sortedCombatants);
 
 		// Indicate brackets
 		const combatantItems = html.querySelectorAll('li.combatant');
@@ -414,7 +409,7 @@ export class BracketInitiative
 				c.classList.add('needs-roll');
 				continue;
 			}
-			
+
 			// Handle bracket grouping
 			if (lastBracket == -1)
 			{
@@ -433,7 +428,7 @@ export class BracketInitiative
 					self.hereBeBadGuys(c);
 			}
 			c.classList.add(bracketSets[currentBracketSet]);
-			
+
 			// Handle character type
 			if (combatants.get(combatantId).hasPlayerOwner)
 				c.classList.add(bracketTeam[0]);
@@ -447,10 +442,30 @@ export class BracketInitiative
 		if (sortedCombatants && sortedCombatants[sortedCombatants.length - 1].bracket !== lastBracket && lastCombatant)
 			self.hereBeBadGuys(lastCombatant, true);
 	}
-	
+
+	/**
+	 * Given a collection of combatants, sort them into the proper
+	 * turn order.
+	 *
+	 * @param  {EmbeddedCollection} combatants
+	 * @return {Array}
+	 * @access public
+	 */
+	static sortCombatants(combatants) {
+		const self = BracketInitiative;
+		const sortedCombatants = combatants.filter(
+			c => (c.initiative != null)
+		)?.sort(
+			(a, b) => self.combatantSort(a, b)
+		)?.map(c => { const cObj = {'id': c.id, 'initiative': c.initiative, 'bracket': -1}; return cObj }) || [];
+		if (self.debug)
+			self.log(sortedCombatants);
+		return sortedCombatants;
+	}
+
 	/**
 	 * Sort a given set of combatant pseudo-objects
-	 * 
+	 *
 	 * @param	a
 	 * @param	b
 	 * @return	int
@@ -460,13 +475,13 @@ export class BracketInitiative
 		const self = BracketInitiative;
 
 		// Initiative supersedes
-		if (a.initiative > b.initiative) return -1; 
+		if (a.initiative > b.initiative) return -1;
 		if (b.initiative > a.initiative) return 1;
 
 		// Allies supersede enemies
 		if (self.isPlayerAlly(a) && !self.isPlayerAlly(b)) return -1;
 		if (self.isPlayerAlly(b) && !self.isPlayerAlly(a)) return 1;
-		
+
 		// Players supersede NPCs
 		if (a.hasPlayerOwner && !b.hasPlayerOwner) return -1;
 		if (b.hasPlayerOwner && !a.hasPlayerOwner) return 1;
@@ -482,10 +497,10 @@ export class BracketInitiative
 		if (b.name < a.name) return 1;
 		return 0;
 	}
-	
+
 	/**
 	 * Determine whether or not a combatant is an ally of the players
-	 * 
+	 *
 	 * @param	c
 	 * @return	bool
 	 */
@@ -497,14 +512,14 @@ export class BracketInitiative
 		// NPC combatants with "friendly" tokens are allies
 		if (c.token?.disposition == 1)
 			return true;
-		
+
 		// Everybody else is not an ally
 		return false;
 	}
-	
+
 	/**
 	 * Add the "here be bad guys" text at the indicated position
-	 * 
+	 *
 	 * @param DOMElement c  The element BEFORE which to insert the bad
 	 *                      guy marker.
 	 * @param bool after    Add the element AFTER instead
@@ -518,5 +533,96 @@ export class BracketInitiative
 		divider.classList.add('bracket-divider');
 		divider.innerHTML = "... here be bad guys ...";
 		c.parentNode.insertBefore(divider, (after ? c.nextSibling : c));
+	}
+}
+
+export class BracketInitiativeCombatTracker extends CombatTracker5e {
+	/**
+	 * No, don't do this, without giving me a setting to turn it off.
+	 *
+	 * @param  {HTMLElement} html
+	 * @return void
+	 */
+	renderGroups(html) {
+	}
+
+	/**
+	 * Supplement the context menu for the combat overall.
+	 *
+	 * @return    {ContextMenuEntry[]}
+	 * @protected
+	 */
+	_getCombatContextOptions() {
+		const contextOptions = super._getCombatContextOptions();
+		contextOptions.unshift({
+			name: "Reset First Turn",
+			icon: '<i class="fa-solid fa-arrow-rotate-left"></i>',
+			condition: () => game.user.isGM && (this.viewed?.turns.length > 0),
+			callback: () => this.BI_setTurnToFirstCombatant()
+		});
+		return contextOptions;
+	}
+
+	/**
+	 * Supplement the context menu for the individual combants, allowing
+	 * us to mark one of them as the curren actor.
+	 *
+	 * @return		{ContextMenuEntry[]}
+	 * @protected
+	 */
+	_getEntryContextOptions() {
+		const contextOptions = super._getEntryContextOptions();
+		const getCombatant = li => this.viewed.combatants.get(li.dataset.combatantId);
+		contextOptions.push({
+			name: "Set As Current Combatant", // TODO: localize
+			icon: '<i class="fa-solid fa-circle-play"></i>',
+			condition: () => game.user.isGM,
+			callback: li => {
+				const combatant = getCombatant(li);
+				if (combatant) this.BI_setTurnToThisCombatant(combatant);
+			}
+		});
+		return contextOptions;
+	}
+
+	/**
+	 * Reset the turn tracker to the first turn (once all rolls are in).
+	 *
+	 * @return void
+	 * @access public
+	 */
+	BI_setTurnToFirstCombatant() {
+		// We're _just_ updating the turn count;
+		// not messing with time at all.
+		// This call is async, but we just need to fire it, no need to
+		// await its resolve.
+		this.viewed.update({turn: 0});
+	}
+
+	/**
+	 * Mark the selected combatant at the current one to act, updating
+	 * the turn order accordingly.
+	 *
+	 * @param  {Combatant} combatant
+	 * @return void
+	 * @access public
+	 */
+	BI_setTurnToThisCombatant(combatant) {
+		const combat = this.viewed;
+		const sortedCombatants = BracketInitiative.sortCombatants(combat.combatants);
+
+		// What turn does this combatant have in our list?
+		const chosenTurn = sortedCombatants.findIndex((c) => c.id === combatant.id);
+		if (chosenTurn === -1) {
+			foundry.ui.notifications.warn(`Couldn't identify turn belonging to supplied combatant '${combatant.id}'`);
+			return;
+		}
+
+		// Update the combat, by way of hook
+		const advanceTime = combat.getTimeDelta(combat.round, chosenTurn, combat.round, combat.turn);
+		const updateData = {round: combat.round, turn: chosenTurn};
+		const updateOptions = {direction: (chosenTurn < this.turn ? -1 : 1), worldTime: {delta: advanceTime}};
+		Hooks.callAll("combatTurn", combat, updateData, updateOptions);
+		combat.update(updateData, updateOptions); // async, but we can just let it go at this point
 	}
 }

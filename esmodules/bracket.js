@@ -1,5 +1,6 @@
 import {
-	BracketInitiative
+	BracketInitiative,
+	BracketInitiativeCombatTracker
 } from './bracket.class.js';
 
 /**
@@ -19,10 +20,9 @@ Hooks.once("init", function() {
 		return result;
 	}, 'WRAPPER');
 
-	// Hook the D20Roll modifier 
+	// Hook the D20Roll modifier
 	// Old pre-v4.1
-	if (!!CONFIG.Dice.D20Roll.prototype._onDialogSubmit)
-	{
+	if (!!CONFIG.Dice.D20Roll.prototype._onDialogSubmit) {
 		libWrapper.register(BracketInitiative.MODULE_NAME, 'CONFIG.Dice.D20Roll.prototype._onDialogSubmit', function(wrapped, html, advantageMode) {
 			const roll = wrapped(html, advantageMode);
 			const form = html[0].querySelector('form');
@@ -38,6 +38,9 @@ Hooks.once("init", function() {
 			return roll;
 		}, 'WRAPPER');
 	}
+
+	// Register our combat tracker
+	CONFIG.ui.combat = BracketInitiativeCombatTracker;
 
 	// Setup our debug property
 	CONFIG.debug.BracketInitiative = false;
