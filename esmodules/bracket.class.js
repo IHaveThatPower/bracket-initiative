@@ -366,81 +366,16 @@ export class BracketInitiative
 
 		// Get the sorted list of combatant IDs
 		const sortedCombatants = self.sortCombatants(combatants);
-		if (!sortedCombatants || sortedCombatants.length == 0)
-			return; // Nothing to do
 
 		// Clear existing "Here Be Bad Guys"
 		html.querySelectorAll('bracket-divider').forEach(d => d.remove());
 
 		// Determine brackets
-		let lastWasAlly = self.isPlayerAlly(combatants.get(sortedCombatants[0].id));
-		let currentBracket = 0;
-		for (let i = 0; i < sortedCombatants.length; i++)
-		{
-			const combatantId = sortedCombatants[i].id;
-			const combatant = combatants.get(combatantId);
-			if (
-				self.isPlayerAlly(combatant) && !lastWasAlly ||
-				!self.isPlayerAlly(combatant) && lastWasAlly
-			)
-			{
-				currentBracket++;
-			}
-			sortedCombatants[i].bracket = currentBracket;
-			lastWasAlly = false;
-			if (self.isPlayerAlly(combatant))
-				lastWasAlly = true;
-		}
+		if (sortedCombatants.length)
+			self.assignBrackets(combatants, sortedCombatants);
 
 		// Indicate brackets
-		const combatantItems = html.querySelectorAll('li.combatant');
-		const bracketSets = ['bracket-odd', 'bracket-even'];
-		const bracketTeam = ['player-combatant', 'npc-combatant'];
-		let currentBracketSet = 0;
-		let lastBracket = -1;
-		let lastCombatant = Array.from(combatantItems).filter(c => { return (sortedCombatants.filter(sc => sc.id == c.dataset.combatantId)[0]?.bracket > -1); }).pop();
-		for (let c of combatantItems)
-		{
-			const combatantId = c.dataset.combatantId;
-			const bracketCombatant = sortedCombatants.filter(c => c.id == combatantId)[0];
-			if (!bracketCombatant)
-			{
-				if (self.debug) self.log("Displayed combatant",combatantId,"not in the active combatants list");
-				c.classList.add('needs-roll');
-				continue;
-			}
-
-			// Handle bracket grouping
-			if (lastBracket == -1)
-			{
-				lastBracket = bracketCombatant.bracket;
-				// If brackets exist before this one, bad guys go first!
-				if (lastBracket !== sortedCombatants[0].bracket && !game.user.isGM)
-					self.hereBeBadGuys(c);
-			}
-			// If the last bracket we checked isn't the same as this
-			// displayed combatant's bracket, bad guys went before!
-			if (lastBracket != bracketCombatant.bracket)
-			{
-				currentBracketSet = Math.abs(currentBracketSet - 1);
-				// For players, insert text
-				if (!game.user.isGM)
-					self.hereBeBadGuys(c);
-			}
-			c.classList.add(bracketSets[currentBracketSet]);
-
-			// Handle character type
-			if (combatants.get(combatantId).hasPlayerOwner)
-				c.classList.add(bracketTeam[0]);
-			else
-				c.classList.add(bracketTeam[1]);
-			// Update last bracket
-			lastBracket = bracketCombatant.bracket;
-		}
-		// If there are further brackets than lastBracket, we've got
-		// bad guys at the end!
-		if (sortedCombatants && sortedCombatants[sortedCombatants.length - 1].bracket !== lastBracket && lastCombatant)
-			self.hereBeBadGuys(lastCombatant, true);
+		self.addBracketsToTracker(html, sortedCombatants);
 	}
 
 	/**
@@ -518,6 +453,165 @@ export class BracketInitiative
 	}
 
 	/**
+	 * Assign bracket numbers to each combatant
+	 *
+	 * @param	EmbeddedCollection
+	 * @param	Array
+	 * @return	void
+	 */
+	static assignBrackets(combatants, sortedCombatants)
+	{
+		const self = BracketInitiative;
+		let lastWasAlly = self.isPlayerAlly(combatants.get(sortedCombatants[0].id));
+		let currentBracket = 0;
+		for (let i = 0; i < sortedCombatants.length; i++)
+		{
+			const combatantId = sortedCombatants[i].id;
+			const combatant = combatants.get(combatantId);
+			const combatantIsAlly = self.isPlayerAlly(combatant);
+			if (
+				(combatantIsAlly && !lastWasAlly) ||
+				(!combatantIsAlly && lastWasAlly)
+			)
+			{
+				// Ally check has switched, so increment bracket
+				currentBracket++;
+			}
+			sortedCombatants[i].bracket = currentBracket;
+			lastWasAlly = combatantIsAlly;
+		}
+	}
+
+	/**
+	 * Manipulate the combat tracker to display brackets
+	 * and, for players, the "here be bad guys..." text
+	 *
+	 * @param	html
+	 * @param	Object sortedCombatants
+	 * @return	void
+	 */
+	static addBracketsToTracker(html, sortedCombatants)
+	{
+		const self = BracketInitiative;
+		// Initialize our CSS classes
+		const bracketSets = ['bracket-odd', 'bracket-even'];
+		const bracketTeam = ['player-combatant', 'npc-combatant'];
+		// Grab all the combatant list entries
+		const combatantItems = Array.from(html.querySelectorAll('li.combatant'));
+		// No listed combatants, so nothing to do
+		if (!combatantItems.length)
+			return;
+
+		// Detach all the combatant list elements from their parent,
+		// so we can re-insert them in the proper order
+		let container;
+		for (let c of combatantItems)
+		{
+			if (!container)
+				container = c.parentElement;
+			c.parentElement.removeChild(c);
+		}
+
+		// Temporarily assign this combatant's sortedCombatant index
+		// as a dataset property
+		for (let c of combatantItems)
+		{
+			const combatantId = c.dataset.combatantId;
+			const combatantIndex = sortedCombatants.findIndex(c => c.id == combatantId);
+			if (combatantIndex == -1)
+			{
+				if (self.debug) self.log("Displayed combatant",combatantId,"not in the active combatants list");
+				c.classList.add('needs-roll');
+				c.dataset.sortIndex = -1;
+				continue;
+			}
+			c.dataset.sortIndex = combatantIndex;
+		}
+
+		// Properly sort the displayed combatants
+		const rolledCombatantItems = combatantItems.filter(c => parseInt(c.dataset.sortIndex) > -1);
+		const unrolledCombatantItems = combatantItems.filter(c => parseInt(c.dataset.sortIndex) == -1);
+		rolledCombatantItems.sort((a, b) => {
+			if (parseInt(a.dataset.sortIndex) < parseInt(b.dataset.sortIndex)) return -1;
+			if (parseInt(b.dataset.sortIndex) < parseInt(a.dataset.sortIndex)) return 1;
+			return 0;
+		});
+		const combatants = game?.combats?.active?.combatants || [];
+		unrolledCombatantItems.sort((a, b) => {
+			const ca = combatants.get(a.dataset.combatantId);
+			const cb = combatants.get(b.dataset.combatantId);
+			return self.combatantSort(ca, cb);
+		});
+
+		// Set up some tracking vars
+		let currentBracketSet = 0;
+		let lastBracket = -1;
+		let lastListedCombatant;
+		let nonCombatantItems = [];
+
+		// Now re-populate the display
+		for (let c of rolledCombatantItems)
+		{
+			// Get the combatant entry from the sorted list
+			const bracketCombatant = sortedCombatants[parseInt(c.dataset.sortIndex)];
+			// Remove the dataset value, since we don't need it anymore
+			delete(c.dataset.sortIndex);
+			// Append the item to the display
+			container.appendChild(c);
+
+			// If we haven't yet defined lastBracket, do so now
+			if (lastBracket == -1)
+			{
+				lastBracket = bracketCombatant.bracket;
+				// If brackets exist before this one, bad guys go first!
+				if (lastBracket !== sortedCombatants[0].bracket)
+				{
+					self.hereBeBadGuys(c);
+				}
+			}
+
+			// If the last bracket we checked isn't the same as this
+			// displayed combatant's bracket, and the last bracket
+			// we displayed wasn't simply one less (indicating a
+			// displayed bad guy), bad guys went before!
+			if (lastBracket != bracketCombatant.bracket)
+			{
+				if (lastBracket != (bracketCombatant.bracket - 1))
+				{
+					self.hereBeBadGuys(c);
+				}
+				// Switch which bracket set we're displaying
+				currentBracketSet = Math.abs(currentBracketSet - 1);
+			}
+			// Add the class for the current bracket
+			c.classList.add(bracketSets[currentBracketSet]);
+
+			// Handle character type
+			if (combatants.get(c.dataset.combatantId).hasPlayerOwner)
+				c.classList.add(bracketTeam[0]);
+			else
+				c.classList.add(bracketTeam[1]);
+			// Update last bracket
+			lastBracket = bracketCombatant.bracket;
+			lastListedCombatant = c;
+		}
+
+		// Check to see if there are anymore sorted combatants after the last listed one
+		// If there are further brackets than lastBracket, we've got
+		// bad guys at the end!
+		if (sortedCombatants && sortedCombatants.length > 0 && sortedCombatants[sortedCombatants.length - 1].bracket !== lastBracket)
+		{
+			self.hereBeBadGuys(lastListedCombatant, true);
+		}
+
+		// Finally, append the unrolled items
+		for (let c of unrolledCombatantItems)
+		{
+			container.appendChild(c);
+		}
+	}
+
+	/**
 	 * Add the "here be bad guys" text at the indicated position
 	 *
 	 * @param DOMElement c  The element BEFORE which to insert the bad
@@ -527,6 +621,9 @@ export class BracketInitiative
 	 */
 	static hereBeBadGuys(c, after = false)
 	{
+		// Don't insert these for the GM
+		if (game.user.isGM) return;
+		if (!c) return;
 		const divider = document.createElement('li');
 		divider.classList.add('directory-item');
 		divider.classList.add('flexrow');
@@ -555,7 +652,7 @@ export class BracketInitiativeCombatTracker extends CombatTracker5e {
 	_getCombatContextOptions() {
 		const contextOptions = super._getCombatContextOptions();
 		contextOptions.unshift({
-			name: "Reset First Turn",
+			name: "Back To First Turn",
 			icon: '<i class="fa-solid fa-arrow-rotate-left"></i>',
 			condition: () => game.user.isGM && (this.viewed?.turns.length > 0),
 			callback: () => this.BI_setTurnToFirstCombatant()
