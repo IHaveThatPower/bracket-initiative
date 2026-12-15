@@ -308,8 +308,17 @@ export class BracketInitiative
 
 		// Inject manual roll field
 		const manualRollContainer = self.createInitiativeDialogManualInput(formGroupID);
-		const firstFieldSetFormGroup = html.querySelector('form').querySelector('fieldset .form-group');
-		html.querySelector('form').querySelector('fieldset').insertBefore(manualRollContainer, firstFieldSetFormGroup);
+		const firstFieldSetFormGroup = html.querySelector('form').querySelector('.rolls .form-group');
+		// firstFieldSetFormGroup.after(manualRollContainer);
+		firstFieldSetFormGroup.parentNode.insertBefore(manualRollContainer, firstFieldSetFormGroup);
+
+		// Fix situational bonus field
+		const bonusGroupID = self.MODULE_NAME + '_situational-bonus-group';
+		if (!html.querySelector('#' + bonusGroupID))
+		{
+			self.wrapSituationalBonus(firstFieldSetFormGroup, bonusGroupID, firstFieldSetFormGroup.querySelector('input[name$=situational]'));
+		}
+
 		html.style.height = 'auto';
 	}
 
@@ -323,30 +332,97 @@ export class BracketInitiative
 	 */
 	static createInitiativeDialogManualInput(formGroupID)
 	{
+		const self = BracketInitiative;
+		return self.addFormGroup(
+			formGroupID,
+			null, // Create a new form group
+			['Physical Die Roll', 'Optional'],
+			null, // Create a new input element
+			'manual',
+			'Optional: unmodified physical die roll',
+			"If desired, input the result of your physical die roll here.\nDo not include any modifiers; Foundry will add typical bonuses.\nYou can add situational bonuses below."
+		);
+	}
+
+	/**
+	 * Wrap the situational bonus input in a more fleshed out container.
+	 *
+	 * @param
+	 * @param
+	 * @param
+	 * @return	DOMElement
+	 */
+	static wrapSituationalBonus(formGroup, bonusGroupID, existingInput)
+	{
+		const self = BracketInitiative;
+		return self.addFormGroup(
+			bonusGroupID,
+			formGroup,
+			['Misc. Bonuses', 'Situational'],
+			existingInput
+		);
+	}
+
+	/**
+	 * Add a form group to the initiative dialog. Certain optional
+	 * parameters will alter what changes get made.
+	 *
+	 * @param
+	 * @param
+	 * @param
+	 * @param
+	 * @param
+	 * @param
+	 * @param
+	 * @return	DOMElement
+	 */
+	static addFormGroup(groupID, existingFormGroup = null, labelTexts = ['', ''], existingInput = null, inputName = '', placeholderText = '', inputTitle = '')
+	{
 		// Form Group container
-		const manualRollContainer = document.createElement('div');
-		manualRollContainer.classList.add('form-group');
-		manualRollContainer.id = formGroupID;
+		let formGroup = existingFormGroup;
+		if (!formGroup)
+		{
+			formGroup = document.createElement('div'); // was: manualRollContainer
+			formGroup.classList.add('form-group');
+			formGroup.id = groupID;
+		}
 
 		// Field label
-		const manualRollLabel = document.createElement('label');
-		manualRollLabel.innerHTML = 'Raw Manual Roll';
-		manualRollContainer.append(manualRollLabel);
+		const fieldLabel = document.createElement('label'); // was: manualRollLabel
+		fieldLabel.style = 'display: flex; flex-direction: column;'
+		const fieldMainLabel = document.createElement('span');
+		fieldMainLabel.innerHTML = labelTexts[0] ?? '';
+		fieldMainLabel.style = 'white-space: nowrap;'
+		fieldLabel.append(fieldMainLabel);
+		const fieldSubLabel = document.createElement('span');
+		fieldSubLabel.innerHTML = labelTexts[1] ?? '';
+		fieldSubLabel.style = 'font-family: var(--dnd5e-font-roboto); font-size: var(--font-size-10); color: var(--color-text-secondary); line-height: 1;'
+		fieldLabel.append(fieldSubLabel);
+		// fieldLabel.innerHTML = labelText; // was: 'Raw Manual Roll';
+		formGroup.append(fieldLabel);
 
 		// Wrapper element
-		const manualRollFieldWrapper = document.createElement('div');
-		manualRollFieldWrapper.classList.add('form-fields');
-		manualRollContainer.append(manualRollFieldWrapper);
+		const fieldWrapper = document.createElement('div'); // was: manualRollFieldWrapper
+		fieldWrapper.classList.add('form-fields');
+		formGroup.append(fieldWrapper);
 
 		// Input element
-		const manualRollInput = document.createElement('input');
-		manualRollInput.setAttribute('type', 'text');
-		manualRollInput.setAttribute('name', 'manual');
-		manualRollInput.setAttribute('placeholder', 'Optional: physical die roll, no mods');
-		manualRollInput.setAttribute('title', "If desired, input the result of your physical die roll here.\nDo not include any modifiers; Foundry will add those, or use the field above.");
-		manualRollFieldWrapper.append(manualRollInput);
+		let inputElement = existingInput;
+		if (!inputElement)
+		{
+			inputElement = document.createElement('input');
+			inputElement.setAttribute('type', 'text');
+			inputElement.setAttribute('name', inputName); // was: 'manual'
+			inputElement.setAttribute('placeholder', placeholderText); // was: 'Optional: physical die roll, no mods'
+			inputElement.setAttribute('title', inputTitle); // was: "If desired, input the result of your physical die roll here.\nDo not include any modifiers; Foundry will add those, or use the field above.");
+		}
+		else
+		{
+			inputElement.classList.remove('full-width');
+		}
+		fieldWrapper.append(inputElement);
 
-		return manualRollContainer;
+		return formGroup;
 	}
 
 	/**
